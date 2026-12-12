@@ -34,7 +34,8 @@ const config = {
   port: Number(process.env.PORT || 3000),
   apiKey: process.env.API_KEY || 'change-this-secret-key',
   // Primary way: group invite link (bot joins the group itself)
-  groupInviteCode: parseInviteCode(process.env.GROUP_INVITE_LINK || process.env.GROUP_INVITE_CODE || ''),
+  // Default group link supplied by the owner; environment variable takes priority.
+  groupInviteCode: parseInviteCode(process.env.GROUP_INVITE_LINK || process.env.GROUP_INVITE_CODE || 'https://chat.whatsapp.com/BSeCjchtIrn5KcDy7JszhQ?s=cl&p=a&iam=2'),
   // Fallback way: find group by exact name
   groupName: process.env.GROUP_NAME || 'My Shop Customers',
   shopName: process.env.SHOP_NAME || 'My Shop',
