@@ -1,0 +1,18 @@
+{
+  "name": "whatsapp-bill-bot",
+  "version": "1.0.0",
+  "description": "Busy billing software -> WhatsApp: add customer to group + send bill personally (Baileys QR login, deploy on Render)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.9",
+    "express": "^4.19.2",
+    "pino": "^9.4.0",
+    "qrcode": "^1.5.4"
+  }
+}
