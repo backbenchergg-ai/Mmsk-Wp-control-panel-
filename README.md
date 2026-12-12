@@ -35,7 +35,7 @@ Group খোঁজার দুটো উপায়:
 
    | Key | Value |
    |---|---|
-   | `API_KEY` | নিজের একটা secret word (যেমন: `myshop-secret-2026`) |
+   | `API_KEY` | **ঐচ্ছিক** — না দিলেও চলবে, panel এ যে URL দেখাবে সেটাই সরাসরি কাজ করবে। নিরাপত্তার জন্য নিজের একটা secret word দিতে পারেন (যেমন: `myshop-secret-2026`) |
    | `GROUP_INVITE_LINK` | group এর invite link (যেমন: `https://chat.whatsapp.com/BSeCjchtIrn5KcDy7JszhQ`) |
    | `GROUP_NAME` | ঐচ্ছিক fallback — group এর হুবহু নাম |
    | `SHOP_NAME` | দোকানের নাম (bill message এ দেখাবে) |
@@ -58,7 +58,7 @@ Deploy শেষে আপনার URL পাবেন, যেমন: `https://
 Browser এ আপনার app এর main panel (dashboard) খুলুন — key lagbe na:
 
 ```
-https://your-app.onrender.com/
+https://mmsk-wp-control-panel-0alm.onrender.com/
 ```
 
 Main panel এ এই জিনিসগুলো পাবেন:
@@ -66,14 +66,14 @@ Main panel এ এই জিনিসগুলো পাবেন:
 - **"Busy te bosanor URL"** box + **COPY** button — **এটাই Busy তে বসানোর link**
 - **Customer Add Panel** + **Activity Log**
 
-Busy তে বসানোর link টা দেখতে এমন (main panel এ COPY চাপলে আপনার আসল domain ও key সহ exact URL টাই copy হবে):
+Busy তে বসানোর link টা দেখতে এমন (main panel এ COPY চাপলে আপনার আসল domain ও key সহ exact URL টাই copy হবে — **কিছু replace করতে হবে না**):
 
 ```
-https://your-app.onrender.com/sms?key=YOUR_API_KEY&mobile=<mob>&message=<text>
+https://mmsk-wp-control-panel-0alm.onrender.com/sms?key=change-this-secret-key&mobile=<mob>&message=<text>
 ```
 
-- `your-app.onrender.com` → Render deploy শেষে পাওয়া আপনার আসল URL
-- `YOUR_API_KEY` → Render এর Environment Variables এ `API_KEY` তে যে secret word দিয়েছেন
+- `mmsk-wp-control-panel-0alm.onrender.com` → আপনার Render app এর URL
+- `key=change-this-secret-key` → built-in default key, **কিছু বদলাতে হবে না** — panel থেকে copy করা URL সরাসরি paste করলেই কাজ করবে। Render এ নিজের `API_KEY` set করলে panel সেই key সহ URL দেখাবে
 - `<mob>` আর `<text>` → Busy নিজে থেকেই customer এর mobile number আর SMS text বসিয়ে দেবে
 
 এই copied URL টাই Busy এর main panel এ paste করতে হবে — নিচের section ৪ এ ধাপে ধাপে দেওয়া আছে।
@@ -84,7 +84,7 @@ https://your-app.onrender.com/sms?key=YOUR_API_KEY&mobile=<mob>&message=<text>
 
 1. Main panel এ status **Not Connected** থাকলে QR box নিজেই দেখাবে (৩ সেকেন্ড অন্তর refresh হয়)। চাইলে পুরনো page টাও খুলতে পারেন:
    ```
-   https://your-app.onrender.com/qr?key=YOUR_API_KEY
+   https://mmsk-wp-control-panel-0alm.onrender.com/qr?key=change-this-secret-key
    ```
 2. আপনার phone এ WhatsApp খুলুন → **Settings → Linked Devices → Link a Device**
 3. দেখা QR টা scan করুন
@@ -99,7 +99,7 @@ https://your-app.onrender.com/sms?key=YOUR_API_KEY&mobile=<mob>&message=<text>
   Group → Group info → বট account এর উপর tap → **Make group admin**
 - Group admin panel এ **“Approve new members”** off থাকা ভালো, নাহলে add হওয়ার আগে অনুমোদন লাগবে
 
-> Status দেখতে: `/status?key=YOUR_API_KEY` (অথবা main panel এর status pill)
+> Status দেখতে: `/status?key=change-this-secret-key` (অথবা main panel এর status pill)
 > শুধু কোনো number WhatsApp এ আছে কিনা দেখে নিতে চাইলে প্রথমবার `/bill` দিয়ে test করে দেখুন।
 
 ---
@@ -112,7 +112,7 @@ Busy এর main panel এ যান (version অনুযায়ী menu-র 
 
 1. **SMS API** field এ main panel থেকে copy করা URL টা paste করুন:
    ```
-   https://your-app.onrender.com/sms?key=YOUR_API_KEY&mobile=<mob>&message=<text>
+   https://mmsk-wp-control-panel-0alm.onrender.com/sms?key=change-this-secret-key&mobile=<mob>&message=<text>
    ```
 2. Parameter ম্যাপ করুন:
    - **Mobile** = `<mob>`
@@ -124,7 +124,7 @@ Busy তে যদি শুধু free-text message পাঠানো যা�
 Bill no / amount / party আলাদা field হিসেবে পাঠাতে চাইলে `/bill` endpoint ব্যবহার করুন (main panel এর দ্বিতীয় box এ manual test URL হিসেবে আছে):
 
 ```
-https://your-app.onrender.com/bill?key=YOUR_API_KEY&mobile={MOBILE}&billno={BILLNO}&amount={AMOUNT}&party={PARTY}&date={DATE}
+https://mmsk-wp-control-panel-0alm.onrender.com/bill?key=change-this-secret-key&mobile={MOBILE}&billno={BILLNO}&amount={AMOUNT}&party={PARTY}&date={DATE}
 ```
 
 গুরুত্বপূর্ণ:
@@ -149,7 +149,7 @@ https://your-app.onrender.com/bill?key=YOUR_API_KEY&mobile={MOBILE}&billno={BILL
 Deploy + QR login এর পর, browser থেকে (বা একটা dummy bill দিয়ে):
 
 ```
-https://your-app.onrender.com/bill?key=YOUR_API_KEY&mobile=9876543210&billno=TEST1&amount=500&party=Test Party
+https://mmsk-wp-control-panel-0alm.onrender.com/bill?key=change-this-secret-key&mobile=9876543210&billno=TEST1&amount=500&party=Test Party
 ```
 
 - Customer টা group এ add হবে (group এ কোনো message যাবে না) + customer এর personal chat এ পুরো বিল যাবে
@@ -159,7 +159,7 @@ https://your-app.onrender.com/bill?key=YOUR_API_KEY&mobile=9876543210&billno=TES
 Group এ নিজে কোনো message পাঠাতে চাইলে:
 
 ```
-https://your-app.onrender.com/send?key=YOUR_API_KEY&text=Hello%20customers!
+https://mmsk-wp-control-panel-0alm.onrender.com/send?key=change-this-secret-key&text=Hello%20customers!
 ```
 
 ---
@@ -183,7 +183,7 @@ https://your-app.onrender.com/send?key=YOUR_API_KEY&text=Hello%20customers!
 ## সতর্কতা (গুরুত্বপূর্ণ)
 
 - এটা WhatsApp এর **unofficial** library (Baileys) ব্যবহার করে। WhatsApp এর নিয়মে unofficial automation করলে **account ban হওয়ার ঝুঁকি** আছে। একটা **আলাদা business number** ব্যবহার করাই ভালো, bulk/spam message করবেন না।
-- `API_KEY` কে কাউকে দেবেন না — যে জানবে সে-ই আপনার WhatsApp দিয়ে message পাঠাতে পারবে।
+- `API_KEY` set না করলে built-in default key (`change-this-secret-key`) চলে — এটা code এ সবাই দেখতে পায়, তাই নিরাপত্তার জন্য নিজের `API_KEY` set করা ভালো। `API_KEY` কে কাউকে দেবেন না — যে জানবে সে-ই আপনার WhatsApp দিয়ে message পাঠাতে পারবে।
 - WhatsApp Web এর মতো একই account একসাথে অনেক জায়গায় login করালে সমস্যা হয় — এই bot টা এক জায়গায় (Render) চালান।
 
 ---

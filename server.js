@@ -29,7 +29,7 @@ function checkKey(req, res, next) {
     (req.headers && req.headers['x-api-key']) ||
     (req.body && req.body.key);
   if (!config.apiKey || String(key) === String(config.apiKey)) return next();
-  return res.status(401).json({ ok: false, error: 'invalid or missing key (?key=YOUR_API_KEY)' });
+  return res.status(401).json({ ok: false, error: 'invalid or missing key - main panel theke Busy URL copy korun' });
 }
 
 // build base url from request (works on any domain render gives you)
@@ -39,8 +39,10 @@ function baseUrl(req) {
   return proto + '://' + host;
 }
 
+// Always show the REAL working key so the Busy URL can be copied as-is (no substitution).
+// API_KEY env set korle sei key dekhabe, na korle built-in default key (directly works).
 function busyKey() {
-  return config.apiKey && config.apiKey !== 'change-this-secret-key' ? config.apiKey : 'YOUR_API_KEY';
+  return config.apiKey || 'change-this-secret-key';
 }
 
 const STYLE = `
@@ -293,7 +295,7 @@ app.get('/send', checkKey, async (req, res) => {
 app.listen(config.port, () => {
   console.log(`WhatsApp Bill Bot running on port ${config.port}`);
   console.log(`  Dashboard : / (QR + logs + Busy URL copy boxes, no key)`);
-  console.log(`  QR page   : /qr?key=${config.apiKey === 'change-this-secret-key' ? 'YOUR_API_KEY' : '****'}`);
+  console.log(`  QR page   : /qr?key=${config.apiKey === 'change-this-secret-key' ? config.apiKey : '****'}`);
   console.log(`  Bill URL  : /bill?key=...&mobile={MOBILE}&billno={BILLNO}&amount={AMOUNT}`);
   console.log(`  Auth dir  : ${config.authDir}`);
   startWhatsApp();
