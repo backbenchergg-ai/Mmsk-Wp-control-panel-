@@ -11,6 +11,7 @@ const {
   DisconnectReason,
 } = require('@whiskeysockets/baileys');
 const config = require('./config');
+const template = require('./template');
 
 let sock = null;
 let status = 'starting'; // starting | waiting_qr | connecting | connected | logged_out
@@ -195,18 +196,26 @@ async function sendBill({ phone, billNo, amount, party, date }) {
   // NOTE: group e kono message jay na - only customer add
 
   // --- personal bill message to the customer (retry + delivery log) ---
-  const pLines = [];
-  pLines.push(`*${shop}* - Aapnar Bill`);
-  if (billNo) pLines.push(`Bill No : ${billNo}`);
-  if (party) pLines.push(`Party   : ${party}`);
-  if (amount) pLines.push(`Amount  : Rs. ${amount}`);
-  if (date) pLines.push(`Date    : ${date}`);
-  pLines.push('');
-  pLines.push('Dhonnobad! Aapnar kharid er jonno.');
+  // Dashboard er "Customer Reply Message" box e custom message set korle OI message jabe
+  // ({shop} {billno} {party} {amount} {date} placeholder bill er asol data diye boshbe).
+  // Khali rakle niche er default bill message jabe.
+  let text;
+  if (template.hasCustom()) {
+    text = template.render(template.getTemplate(), { billNo, amount, party, date });
+  } else {
+    const pLines = [];
+    pLines.push(`*${shop}* - Aapnar Bill`);
+    if (billNo) pLines.push(`Bill No : ${billNo}`);
+    if (party) pLines.push(`Party   : ${party}`);
+    if (amount) pLines.push(`Amount  : Rs. ${amount}`);
+    if (date) pLines.push(`Date    : ${date}`);
+    pLines.push('');
+    pLines.push('Dhonnobad! Aapnar kharid er jonno.');
+    text = pLines.join('\n');
+  }
 
   if (jid) {
     await sleep(600); // group add er por thik moto propagate hote choto wait
-    const text = pLines.join('\n');
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         const sent = await sock.sendMessage(jid, { text });
@@ -356,4 +365,4 @@ function getQrDataUrl() {
   return qrDataUrl;
 }
 
-module.exports = { startWhatsApp, getStatus, getQrDataUrl, isReady, sendBill, sendGroupText, getLogs };
+module.exports = { startWhatsApp, getStatus, getQrDataUrl, isReady, sendBill, sendGroupText, getLogs, pushLog };

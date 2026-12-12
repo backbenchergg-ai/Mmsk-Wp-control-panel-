@@ -2,7 +2,8 @@
 //
 // Endpoints:
 //   GET /                  -> MAIN DASHBOARD: QR scan + status + logs + Busy URL copy boxes (no key)
-//   GET /dashboard-data    -> dashboard poll data: status + QR + logs (no key)
+//   GET /dashboard-data    -> dashboard poll data: status + QR + logs + reply template (no key)
+//   POST /template         -> save customer reply message set from dashboard (no key)
 //   GET /panel             -> control panel: direct number likhe WhatsApp group e add (no key)
 //   GET|POST /add          -> add customer to group + send personal bill (no key)
 //   GET /qr                -> WhatsApp QR login page (old page, still works)
@@ -15,8 +16,9 @@
 
 const express = require('express');
 const config = require('./src/config');
-const { startWhatsApp, getStatus, getQrDataUrl, sendBill, sendGroupText, getLogs } = require('./src/whatsapp');
+const { startWhatsApp, getStatus, getQrDataUrl, sendBill, sendGroupText, getLogs, pushLog } = require('./src/whatsapp');
 const { parseBillQuery, parseMessage } = require('./src/bill');
+const template = require('./src/template');
 
 const app = express();
 app.use(express.json());
@@ -55,6 +57,8 @@ const STYLE = `
  button{margin-top:16px;width:100%;padding:12px;border:none;border-radius:8px;background:#25d366;color:#0b141a;font-size:16px;font-weight:bold;cursor:pointer}
  button:disabled{opacity:.6}
  #result{margin-top:14px;font-size:14px;white-space:pre-wrap}
+ textarea{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #2a3942;background:#0b141a;color:#eee;font-size:14px;font-family:system-ui,sans-serif;resize:vertical}
+ #tplres{margin-top:10px;font-size:13px}
  .note{font-size:12px;color:#7a8a99}
  .pill{display:inline-block;padding:6px 14px;border-radius:20px;font-weight:bold;font-size:14px}
  .on{background:#25d366;color:#0b141a}
@@ -104,6 +108,14 @@ app.get('/', (req, res) => {
 </div>
 
 <div class="card">
+ <h3>Customer Reply Message (bill er por auto jabe)</h3>
+ <textarea id="tpl" rows="8" placeholder="*{shop}* - Aapnar Bill&#10;Bill No : {billno}&#10;Party : {party}&#10;Amount : Rs. {amount}&#10;Date : {date}&#10;&#10;Dhonnobad! Aapnar kharid er jonno."></textarea>
+ <button id="tplsave" onclick="saveTpl()">SAVE MESSAGE</button>
+ <div id="tplres"></div>
+ <p class="note">Busy te bill save hole ei message ta customer er personal chat e automatically jabe. {shop} {billno} {party} {amount} {date} &mdash; ei gulo te bill er asol data boshbe. Khali kore save korle default bill message jabe.</p>
+</div>
+
+<div class="card">
  <h3>Customer Add Panel</h3>
  <label>Customer WhatsApp Number *</label>
  <input id="mobile" placeholder="9876543210 (othoba 919876543210)" inputmode="numeric">
@@ -142,6 +154,8 @@ async function poll(){
         return '<div class="'+c+'"><b>'+t+'</b> '+l.msg+'</div>';
       }).join('');
     } else { box.textContent = 'Ekhono kono activity nei.'; }
+    const tpl = document.getElementById('tpl');
+    if(tpl && !tpl.dataset.loaded && typeof d.template === 'string'){ tpl.value = d.template; tpl.dataset.loaded = '1'; }
   }catch(e){}
   setTimeout(poll, 3000);
 }
@@ -172,6 +186,18 @@ async function addNow(){
   }catch(e){ out.innerHTML = '<span style="color:#ff6b6b">Error: ' + e.message + '</span>'; }
   b.disabled = false;
 }
+async function saveTpl(){
+  const b = document.getElementById('tplsave');
+  const out = document.getElementById('tplres');
+  b.disabled = true; out.textContent = 'Saving...';
+  try{
+    const r = await fetch('/template', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ text: document.getElementById('tpl').value }) });
+    const d = await r.json();
+    if(d.ok){ out.innerHTML = '<span style="color:#25d366">Save holo! ' + (d.savedToDisk ? 'Disk e thakbe - restart por o thakbe.' : 'Disk nei - restart hole abar set korte hobe.') + '</span>'; }
+    else { out.innerHTML = '<span style="color:#ff6b6b">Save fail holo, abar try korun</span>'; }
+  }catch(e){ out.innerHTML = '<span style="color:#ff6b6b">Error: ' + e.message + '</span>'; }
+  b.disabled = false;
+}
 poll();
 </script></body></html>`);
 });
@@ -179,7 +205,23 @@ poll();
 // dashboard poll data (no key)
 app.get('/dashboard-data', (req, res) => {
   const st = getStatus();
-  res.json({ ...st, qr: getQrDataUrl() || undefined, logs: getLogs() });
+  res.json({ ...st, qr: getQrDataUrl() || undefined, logs: getLogs(), template: template.getTemplate() });
+});
+
+// ---------- customer reply message (dashboard theke set kora jay) ----------
+// Busy te bill hole customer ke je reply/message jabe - seta dashboard er
+// "Customer Reply Message" box theke set kora hoy. Disk thakle file e save hoy.
+app.post('/template', (req, res) => {
+  const text = req.body && typeof req.body.text === 'string' ? req.body.text : '';
+  const r = template.setTemplate(text);
+  if (text.trim()) {
+    pushLog('bill', r.savedToDisk
+      ? 'Customer reply message UPDATE holo - disk e save holo, restart por o thakbe'
+      : 'Customer reply message UPDATE holo - disk nei, restart hole abar set korte hobe');
+  } else {
+    pushLog('bill', 'Customer reply message khali kora holo - DEFAULT bill message jabe');
+  }
+  res.json({ ok: true, savedToDisk: r.savedToDisk });
 });
 
 // ---------- control panel (kept for compatibility) ----------
