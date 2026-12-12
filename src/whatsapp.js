@@ -125,6 +125,17 @@ async function sendBill({ phone, billNo, amount, party, date }) {
       pushLog('error', `Number thik nei: ${maskPhone(phone)}`);
     } else {
       try {
+        const metadata = await sock.groupMetadata(gid);
+        const ownJid = String(sock.user && sock.user.id || '').split(':')[0];
+        const ownParticipant = (metadata.participants || []).find((p) =>
+          String(p.id || p.jid || '').split(':')[0] === ownJid
+        );
+        const isAdmin = ownParticipant &&
+          (ownParticipant.admin === 'admin' || ownParticipant.admin === 'superadmin' || ownParticipant.admin === true);
+        if (!isAdmin) {
+          addResult = 'cannot_add - QR login account is not a group admin';
+          pushLog('error', 'Customer add bondho: QR login WhatsApp account group ADMIN noy');
+        } else {
         const res = await sock.groupParticipantsUpdate(gid, [jid], 'add');
         const r = res && res[0];
         const code = r ? r.status : null;
@@ -144,6 +155,7 @@ async function sendBill({ phone, billNo, amount, party, date }) {
         } else {
           addResult = 'add_failed_code_' + (code === undefined ? 'unknown' : code);
           pushLog('error', `${maskPhone(phone)} add fail (code ${code})`);
+        }
         }
       } catch (e) {
         addResult = 'add_error: ' + (e.message || 'unknown');
