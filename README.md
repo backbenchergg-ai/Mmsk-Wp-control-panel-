@@ -1,7 +1,7 @@
 # WhatsApp Bill Bot (Busy → WhatsApp Group)
 
 Busy billing software এ বিল হওয়ার সাথে সাথে:
-1. Customer একটা **WhatsApp group** এ automatic **add** হবে (bot account টা সেই group এর **admin** থাকবে) — **group এ বিল নিয়ে কোনো details/message যাবে না**, খালি customer add হবে
+1. Customer একটা **WhatsApp group** এ automatic **add** হবে (bot account টা সেই group এর **admin** থাকবে) — **group এ বিল নিয়ে কোনো details/message যাবে না**, খালি customer add হবে
 2. বিলের পুরো message customer কে **ব্যক্তিগতভাবে (personal chat)** যাবে
 
 WhatsApp login হয় **QR scan** দিয়ে (Baileys library), পুরো server **Render** এ deploy হয়, code থাকে আপনার **GitHub** এ।
@@ -53,15 +53,42 @@ Deploy শেষে আপনার URL পাবেন, যেমন: `https://
 
 ---
 
+## ২. Main panel খুলুন — Busy তে বসানোর link copy করুন
+
+Browser এ আপনার app এর main panel (dashboard) খুলুন — key lagbe na:
+
+```
+https://your-app.onrender.com/
+```
+
+Main panel এ এই জিনিসগুলো পাবেন:
+- **WhatsApp login QR** — status "Not Connected" হলে QR box নিজেই দেখাবে
+- **"Busy te bosanor URL"** box + **COPY** button — **এটাই Busy তে বসানোর link**
+- **Customer Add Panel** + **Activity Log**
+
+Busy তে বসানোর link টা দেখতে এমন (main panel এ COPY চাপলে আপনার আসল domain ও key সহ exact URL টাই copy হবে):
+
+```
+https://your-app.onrender.com/sms?key=YOUR_API_KEY&mobile=<mob>&message=<text>
+```
+
+- `your-app.onrender.com` → Render deploy শেষে পাওয়া আপনার আসল URL
+- `YOUR_API_KEY` → Render এর Environment Variables এ `API_KEY` তে যে secret word দিয়েছেন
+- `<mob>` আর `<text>` → Busy নিজে থেকেই customer এর mobile number আর SMS text বসিয়ে দেবে
+
+এই copied URL টাই Busy এর main panel এ paste করতে হবে — নিচের section ৪ এ ধাপে ধাপে দেওয়া আছে।
+
+---
+
 ## ৩. WhatsApp QR দিয়ে login করুন
 
-1. Browser এ খুলুন:
+1. Main panel এ status **Not Connected** থাকলে QR box নিজেই দেখাবে (৩ সেকেন্ড অন্তর refresh হয়)। চাইলে পুরনো page টাও খুলতে পারেন:
    ```
    https://your-app.onrender.com/qr?key=YOUR_API_KEY
    ```
 2. আপনার phone এ WhatsApp খুলুন → **Settings → Linked Devices → Link a Device**
-3. Browser এ দেখা QR টা scan করুন
-4. Page এ **Connected!** দেখালেই কাজ শেষ
+3. দেখা QR টা scan করুন
+4. Status **Connected - Ready** দেখালেই কাজ শেষ
 5. Session `/data/auth` folder এ save থাকে — restart হলেও আবার scan করতে হবে না (disk থাকলে)
 
 ### Group admin করুন (জরুরি)
@@ -72,26 +99,36 @@ Deploy শেষে আপনার URL পাবেন, যেমন: `https://
   Group → Group info → বট account এর উপর tap → **Make group admin**
 - Group admin panel এ **“Approve new members”** off থাকা ভালো, নাহলে add হওয়ার আগে অনুমোদন লাগবে
 
-> Status দেখতে: `/status?key=YOUR_API_KEY`
+> Status দেখতে: `/status?key=YOUR_API_KEY` (অথবা main panel এর status pill)
 > শুধু কোনো number WhatsApp এ আছে কিনা দেখে নিতে চাইলে প্রথমবার `/bill` দিয়ে test করে দেখুন।
 
 ---
 
-## ৪. Busy তে SMS gateway configure করুন
+## ৪. Busy তে copied link paste করুন (SMS gateway configure)
 
-Busy এর version অনুযায়ী menu-র নাম একটু ভিন্ন হতে পারে (সাধারণত: **Administration → Configuration → SMS Configuration / User-defined SMS Gateway**, এবং voucher/event based SMS on করতে হয়)। সেখানে Custom HTTP URL হিসেবে এটা দিন:
+Busy এর main panel এ যান (version অনুযায়ী menu-র নাম একটু ভিন্ন হতে পারে):
+
+**Administration → Configuration → SMS API Configuration → Add New Format**
+
+1. **SMS API** field এ main panel থেকে copy করা URL টা paste করুন:
+   ```
+   https://your-app.onrender.com/sms?key=YOUR_API_KEY&mobile=<mob>&message=<text>
+   ```
+2. Parameter ম্যাপ করুন:
+   - **Mobile** = `<mob>`
+   - **Message** = `<text>`
+3. Format save করুন, এবং voucher/bill এর SMS setting এ এই format টা **on** করে দিন
+
+Busy তে যদি শুধু free-text message পাঠানো যায়, তাহলেও একই `/sms` URL কাজ করবে — message থেকে bill no, amount ও date নিজেই বের করে নেবে (`src/bill.js` এর parsing)।
+
+Bill no / amount / party আলাদা field হিসেবে পাঠাতে চাইলে `/bill` endpoint ব্যবহার করুন (main panel এর দ্বিতীয় box এ manual test URL হিসেবে আছে):
 
 ```
-https://your-app.onrender.com/bill?key=YOUR_API_KEY&mobile={MOBILE}&billno={BILLNO}&amount={AMOUNT}&party={PARTY}
+https://your-app.onrender.com/bill?key=YOUR_API_KEY&mobile={MOBILE}&billno={BILLNO}&amount={AMOUNT}&party={PARTY}&date={DATE}
 ```
 
-Busy এর SMS setup dialog এ যে **placeholder tags** দেখাবে সেগুলোই ব্যবহার করুন (`{MOBILE}`, `{MESSAGE}`, `{BILLNO}` ইত্যাদি — version ভেদে নাম ভিন্ন হয়)। গুরুত্বপূর্ণ:
+গুরুত্বপূর্ণ:
 
-- `{MOBILE}` position এ customer এর mobile field টা map হওয়া চাই
-- Busy তে যদি শুধু `{MESSAGE}` টাইপ free-text পাঠানো যায়, তাহলে এই URL ব্যবহার করুন — message থেকে bill no ও amount নিজেই বের করে নেবে:
-  ```
-  https://your-app.onrender.com/sms?key=YOUR_API_KEY&mobile={MOBILE}&message={MESSAGE}
-  ```
 - **Group এ কোনো message যাবে না** — শুধু customer টা group এ add হবে (bot account admin হিসেবে)
 - **Customer এর personal chat এ** পুরো বিল যাবে:
   ```
@@ -117,6 +154,7 @@ https://your-app.onrender.com/bill?key=YOUR_API_KEY&mobile=9876543210&billno=TES
 
 - Customer টা group এ add হবে (group এ কোনো message যাবে না) + customer এর personal chat এ পুরো বিল যাবে
 - Response JSON এ `added` (group add status) আর `personalMessage` (personal bill status) দেখাবে — `added` / `already_in_group` / `cannot_add` ইত্যাদি
+- Main panel এর **Activity Log** এও প্রতিটা add/bill event দেখা যাবে
 
 Group এ নিজে কোনো message পাঠাতে চাইলে:
 
@@ -130,7 +168,7 @@ https://your-app.onrender.com/send?key=YOUR_API_KEY&text=Hello%20customers!
 
 | সমস্যা | সমাধান |
 |---|---|
-| `NOT_CONNECTED` | `/qr` page এ গিয়ে QR scan করুন |
+| `NOT_CONNECTED` | Main panel এ (বা `/qr` page এ) গিয়ে QR scan করুন |
 | `GROUP_NOT_FOUND` | `GROUP_INVITE_LINK` ঠিক আছে কিনা দেখুন — WhatsApp invite link **expire/reset** হলে নতুন link নিয়ে env variable update করে redeploy করুন। অথবা `GROUP_NAME` দিয়ে নাম মিলান; bot account কে group এ ঢুকিয়ে দিন |
 | `cannot_add (403)` | প্রথমে দেখুন **bot account টা group এর Admin কিনা** — admin না হলে add করতে পারবে না। Admin থাকলেও customer এর privacy setting এ group add block থাকতে পারে বা number টা WhatsApp এ নেই। তখনও personal bill যাবে |
 | Group join হচ্ছে না | Invite link এ “Approve new members” চালু থাকলে বট join করতে পারবে না — বন্ধ করুন, বা বট account কে হাতে ঢুকিয়ে দিন |
@@ -152,7 +190,7 @@ https://your-app.onrender.com/send?key=YOUR_API_KEY&text=Hello%20customers!
 ## ফাইল স্ট্রাকচর
 
 ```
-├── server.js          # Express API + /qr login page
+├── server.js          # Express API + main dashboard (QR + logs + Busy URL copy box)
 ├── src/
 │   ├── whatsapp.js    # Baileys: QR login, reconnect, group add, personal bill
 │   ├── bill.js        # Busy request/message থেকে bill data parse
