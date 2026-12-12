@@ -1,5 +1,5 @@
 // whatsapp.js - Baileys connection: QR login, session persistence, auto-reconnect,
-// group add + bill message sending
+// group add + bill message sending + activity logs (shown on the dashboard)
 const fs = require('fs');
 const path = require('path');
 const pino = require('pino');
@@ -18,11 +18,28 @@ let qrDataUrl = null;
 let lastConnectedAt = null;
 let lastQrAt = null;
 let groupCache = null; // { id, subject }
+let logs = []; // newest first, max 100
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
 
 function isReady() {
   return status === 'connected' && sock !== null;
+}
+
+// mask phone: show first 2 and last 4 digits only
+function maskPhone(p) {
+  const s = String(p || '').replace(/\D/g, '');
+  if (s.length <= 6) return s;
+  return s.slice(0, 2) + '****' + s.slice(-4);
+}
+
+function pushLog(type, msg) {
+  logs.unshift({ t: new Date().toISOString(), type, msg: String(msg) });
+  if (logs.length > 100) logs.pop();
+}
+
+function getLogs() {
+  return logs;
 }
 
 // Resolve the target group JID.
@@ -32,7 +49,7 @@ function isReady() {
 // 2) GROUP_NAME (fallback): match among groups the account already joined.
 async function findGroupId() {
   if (!isReady()) {
-    const err = new Error('WhatsApp connected nei. /qr page e giye QR scan korun.');
+    const err = new Error('WhatsApp connected nei. Dashboard e giye QR scan korun.');
     err.code = 'NOT_CONNECTED';
     throw err;
   }
@@ -52,11 +69,13 @@ async function findGroupId() {
         }
         // not a member yet -> join via invite link
         await sock.groupAcceptInvite(config.groupInviteCode);
+        pushLog('group', 'Bot group e invite link diye join korlo');
         groupCache = gid;
         return gid;
       }
     } catch (e) {
       logger.warn({ e }, 'invite link resolve failed, trying GROUP_NAME lookup');
+      pushLog('warn', 'Invite link resolve fail - GROUP_NAME diye khujchi');
     }
   }
 
@@ -78,6 +97,7 @@ async function findGroupId() {
       `Group khuje paoa gelo na. GROUP_INVITE_LINK thik ache kina check korun (invite link expire hole group admin theke notun link nin), othoba GROUP_NAME er sathe group er naam milan. Present groups: ${names || 'none'}`
     );
     err.code = 'GROUP_NOT_FOUND';
+    pushLog('error', 'Group khuje paoa jay ni - invite link / group name check korun');
     throw err;
   }
   groupCache = g.id;
@@ -87,10 +107,9 @@ async function findGroupId() {
 // 1) Add the customer to the group (bot account must be a group ADMIN)
 //    - group e ar kono bill details/message jabe NA
 // 2) Full bill message sent PERSONALLY to the customer
-// Returns a small result object so the API can report what happened
 async function sendBill({ phone, billNo, amount, party, date }) {
   if (!isReady()) {
-    const err = new Error('WhatsApp connected nei. /qr page e giye QR scan korun.');
+    const err = new Error('WhatsApp connected nei. Dashboard e giye QR scan korun.');
     err.code = 'NOT_CONNECTED';
     throw err;
   }
@@ -103,20 +122,32 @@ async function sendBill({ phone, billNo, amount, party, date }) {
     jid = config.toJid(phone);
     if (!jid.startsWith(config.countryCode) && !/^\d+@s\.whatsapp\.net$/.test(jid)) {
       addResult = 'bad_number';
+      pushLog('error', `Number thik nei: ${maskPhone(phone)}`);
     } else {
       try {
         const res = await sock.groupParticipantsUpdate(gid, [jid], 'add');
         const r = res && res[0];
         const code = r ? r.status : null;
-        if (code === 200) addResult = 'added';
-        else if (code === 409) addResult = 'already_in_group';
-        else if (code === 403)
+        if (code === 200) {
+          addResult = 'added';
+          pushLog('group', `Customer ${maskPhone(phone)} group e add hoyeche`);
+        } else if (code === 409) {
+          addResult = 'already_in_group';
+          pushLog('group', `Customer ${maskPhone(phone)} already group e ache`);
+        } else if (code === 403) {
           addResult =
             'cannot_add - bot account group ADMIN kina check korun, na hole privacy setting / number WhatsApp e nei';
-        else if (code === 404) addResult = 'number_not_on_whatsapp';
-        else addResult = 'add_failed_code_' + (code === undefined ? 'unknown' : code);
+          pushLog('error', `${maskPhone(phone)} add kora jay ni - bot ADMIN kina check korun`);
+        } else if (code === 404) {
+          addResult = 'number_not_on_whatsapp';
+          pushLog('error', `${maskPhone(phone)} ei number WhatsApp e nei`);
+        } else {
+          addResult = 'add_failed_code_' + (code === undefined ? 'unknown' : code);
+          pushLog('error', `${maskPhone(phone)} add fail (code ${code})`);
+        }
       } catch (e) {
         addResult = 'add_error: ' + (e.message || 'unknown');
+        pushLog('error', 'Group add error: ' + (e.message || 'unknown'));
       }
     }
   }
@@ -140,8 +171,10 @@ async function sendBill({ phone, billNo, amount, party, date }) {
     try {
       await sock.sendMessage(jid, { text: pLines.join('\n') });
       personalResult = 'sent';
+      pushLog('bill', `Bill pathano hoyeche ${maskPhone(phone)} - Bill ${billNo || '-'} Rs. ${amount || '-'}`);
     } catch (e) {
       personalResult = 'send_failed: ' + (e.message || 'unknown');
+      pushLog('error', `Bill pathate fail ${maskPhone(phone)}: ` + (e.message || 'unknown'));
     }
   }
 
@@ -152,6 +185,7 @@ async function sendBill({ phone, billNo, amount, party, date }) {
 async function sendGroupText(text) {
   const gid = await findGroupId();
   await sock.sendMessage(gid, { text });
+  pushLog('group', 'Group e manual message pathano hoyeche');
   return gid;
 }
 
@@ -177,7 +211,7 @@ async function startWhatsApp() {
       version,
       auth: state,
       browser: ['Ubuntu', 'Chrome', '20.0.04'],
-      printQRInTerminal: false, // QR web page e dekhano hobe
+      printQRInTerminal: false, // QR dashboard e dekhano hobe
       logger,
       markOnlineOnConnect: false,
     });
@@ -188,6 +222,7 @@ async function startWhatsApp() {
       if (u.qr) {
         status = 'waiting_qr';
         lastQrAt = new Date();
+        pushLog('qr', 'Notun QR ready - dashboard theke scan korun');
         try {
           qrDataUrl = await qrcode.toDataURL(u.qr, { width: 320, margin: 1 });
         } catch (e) {
@@ -202,6 +237,7 @@ async function startWhatsApp() {
         qrDataUrl = null;
         lastConnectedAt = new Date();
         groupCache = null;
+        pushLog('connect', 'WhatsApp CONNECTED - ekhon bill dile customer add hobe');
         logger.info('WhatsApp connected');
       }
 
@@ -211,10 +247,12 @@ async function startWhatsApp() {
           // Phone theke logout hoye geche -> session delete kore fresh QR dekhate hobe
           status = 'logged_out';
           qrDataUrl = null;
+          pushLog('error', 'Phone theke logout hoyeche - notun QR scan korte hobe');
           await resetSession();
           setTimeout(startWhatsApp, 3000);
         } else {
           status = 'connecting';
+          pushLog('warn', 'Connection chole geche - auto reconnect hocche...');
           // temporary drop (restart, timeout...) -> reconnect
           setTimeout(startWhatsApp, 5000);
         }
@@ -225,6 +263,7 @@ async function startWhatsApp() {
     sock.ev.on('messages.upsert', () => { /* intentionally ignored */ });
   } catch (e) {
     logger.error({ e }, 'startWhatsApp failed');
+    pushLog('error', 'WhatsApp start fail: ' + (e.message || 'unknown'));
     status = 'connecting';
     setTimeout(startWhatsApp, 10000);
   } finally {
@@ -248,4 +287,4 @@ function getQrDataUrl() {
   return qrDataUrl;
 }
 
-module.exports = { startWhatsApp, getStatus, getQrDataUrl, isReady, sendBill, sendGroupText };
+module.exports = { startWhatsApp, getStatus, getQrDataUrl, isReady, sendBill, sendGroupText, getLogs };
