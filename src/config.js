@@ -43,15 +43,21 @@ const config = {
   authDir: pickAuthDir(),
 };
 
-// Normalize a raw phone number into a WhatsApp JID
-// Handles: 10-digit (add country code), 0-prefix, +91..., spaces/dashes
 config.parseInviteCode = parseInviteCode;
 
+// Normalize a raw phone number into a WhatsApp JID.
+// Returns NULL when the number is clearly invalid - caller then shows a clear
+// "bad_number" warning, instead of silently sending the bill to a wrong/empty
+// jid (eta chilo "bill details dile customer bill pacche na" er boro karon).
+// Handles: 10-digit local number (country code jog hoy), 0-prefix (017...),
+// +91..., spaces/dashes, already country-coded numbers (919876543210 / 8801712345678)
 config.toJid = function toJid(raw) {
   let d = String(raw || '').replace(/\D/g, '');
-  if (d.length === 10 && /^[6-9]/.test(d)) d = config.countryCode + d; // 10-digit mobile
-  if (d.length === 11 && d.startsWith('0')) d = config.countryCode + d.slice(1); // 0-prefix
   if (d.startsWith('00')) d = d.slice(2);
+  while (d.startsWith('0')) d = d.slice(1); // leading zero bad (017... -> 17...)
+  if (d.length === 10) d = config.countryCode + d; // local 10 digit -> country code jog
+  if (d.length < 10 || d.length > 15) return null; // E.164 range er baire = invalid
+  if (!/^\d+$/.test(d)) return null;
   return d + '@s.whatsapp.net';
 };
 

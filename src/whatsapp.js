@@ -19,6 +19,7 @@ let lastConnectedAt = null;
 let lastQrAt = null;
 let groupCache = null; // { id, subject }
 let logs = []; // newest first, max 100
+let billMsgs = {}; // pathano bill message id -> masked number (delivery status track)
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
 
@@ -26,11 +27,11 @@ function isReady() {
   return status === 'connected' && sock !== null;
 }
 
-// mask phone: show first 2 and last 4 digits only
+// mask phone: first 3 + last 4 digits (shurur 3 digit e country code dekha jay)
 function maskPhone(p) {
   const s = String(p || '').replace(/\D/g, '');
-  if (s.length <= 6) return s;
-  return s.slice(0, 2) + '****' + s.slice(-4);
+  if (s.length <= 8) return s;
+  return s.slice(0, 3) + '****' + s.slice(-4);
 }
 
 function pushLog(type, msg) {
@@ -40,6 +41,23 @@ function pushLog(type, msg) {
 
 function getLogs() {
   return logs;
+}
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+// sendMessage er response theke bill message id mone rakhi,
+// pore messages.update e deliver/read/fail status dekhi
+function rememberBillMsg(sent, mask) {
+  try {
+    const id = sent && sent.key && sent.key.id;
+    if (id) {
+      billMsgs[id] = mask;
+      const ids = Object.keys(billMsgs);
+      if (ids.length > 50) delete billMsgs[ids[0]]; // memory cap
+    }
+  } catch (e) { /* ignore */ }
 }
 
 // Resolve the target group JID.
@@ -116,17 +134,26 @@ async function sendBill({ phone, billNo, amount, party, date }) {
 
   const gid = await findGroupId();
   let addResult = 'skipped_no_phone';
+  let personalResult = 'skipped_no_phone';
   let jid = null;
 
   if (phone) {
     jid = config.toJid(phone);
-    if (!jid.startsWith(config.countryCode) && !/^\d+@s\.whatsapp\.net$/.test(jid)) {
+    if (!jid) {
+      // number clearly invalid - kono silent send NA (bill kokhono ajaira jabe na)
       addResult = 'bad_number';
-      pushLog('error', `Number thik nei: ${maskPhone(phone)}`);
+      personalResult = 'bad_number';
+      pushLog('error', `Number ta valid na: ${maskPhone(phone)} - 10 digit local number (jemon 1712345678) othoba country code soho din (jemon 919876543210 / 8801712345678)`);
     } else {
+      // COUNTRY_CODE mismatch dhora: Indian mobile 6-9 diye shuru hoy.
+      // onno digit diye shuru hole number/COUNTRY_CODE bhul - agei warning.
+      const rawD = String(phone).replace(/\D/g, '').replace(/^0+/, '');
+      if (config.countryCode === '91' && rawD.length === 10 && !/^[6-9]/.test(rawD)) {
+        pushLog('warn', `${maskPhone(jid)} number ta Indian format e mile na (Indian mobile 6-9 diye shuru hoy). Bangladesh er customer hole Render e COUNTRY_CODE=880 din`);
+      }
       try {
         const metadata = await sock.groupMetadata(gid);
-        const ownJid = String(sock.user && sock.user.id || '').split(':')[0];
+        const ownJid = String((sock.user && sock.user.id) || '').split(':')[0];
         const ownParticipant = (metadata.participants || []).find((p) =>
           String(p.id || p.jid || '').split(':')[0] === ownJid
         );
@@ -136,26 +163,25 @@ async function sendBill({ phone, billNo, amount, party, date }) {
           addResult = 'cannot_add - QR login account is not a group admin';
           pushLog('error', 'Customer add bondho: QR login WhatsApp account group ADMIN noy');
         } else {
-        const res = await sock.groupParticipantsUpdate(gid, [jid], 'add');
-        const r = res && res[0];
-        const code = r ? r.status : null;
-        if (code === 200) {
-          addResult = 'added';
-          pushLog('group', `Customer ${maskPhone(phone)} group e add hoyeche`);
-        } else if (code === 409) {
-          addResult = 'already_in_group';
-          pushLog('group', `Customer ${maskPhone(phone)} already group e ache`);
-        } else if (code === 403) {
-          addResult =
-            'cannot_add - bot account group ADMIN kina check korun, na hole privacy setting / number WhatsApp e nei';
-          pushLog('error', `${maskPhone(phone)} add kora jay ni - bot ADMIN kina check korun`);
-        } else if (code === 404) {
-          addResult = 'number_not_on_whatsapp';
-          pushLog('error', `${maskPhone(phone)} ei number WhatsApp e nei`);
-        } else {
-          addResult = 'add_failed_code_' + (code === undefined ? 'unknown' : code);
-          pushLog('error', `${maskPhone(phone)} add fail (code ${code})`);
-        }
+          const res = await sock.groupParticipantsUpdate(gid, [jid], 'add');
+          const r = res && res[0];
+          const code = r ? r.status : null;
+          if (code === 200) {
+            addResult = 'added';
+            pushLog('group', `Customer ${maskPhone(jid)} group e add hoyeche`);
+          } else if (code === 409) {
+            addResult = 'already_in_group';
+            pushLog('group', `Customer ${maskPhone(jid)} already group e ache`);
+          } else if (code === 403) {
+            addResult = 'cannot_add - bot account group ADMIN kina check korun, na hole privacy setting / number WhatsApp e nei';
+            pushLog('error', `${maskPhone(jid)} add kora jay ni - bot ADMIN kina check korun`);
+          } else if (code === 404) {
+            addResult = 'number_not_on_whatsapp';
+            pushLog('error', `${maskPhone(jid)} ei number WhatsApp e nei`);
+          } else {
+            addResult = 'add_failed_code_' + (code === undefined ? 'unknown' : code);
+            pushLog('error', `${maskPhone(jid)} add fail (code ${code})`);
+          }
         }
       } catch (e) {
         addResult = 'add_error: ' + (e.message || 'unknown');
@@ -168,7 +194,7 @@ async function sendBill({ phone, billNo, amount, party, date }) {
 
   // NOTE: group e kono message jay na - only customer add
 
-  // --- personal bill message to the customer ---
+  // --- personal bill message to the customer (retry + delivery log) ---
   const pLines = [];
   pLines.push(`*${shop}* - Aapnar Bill`);
   if (billNo) pLines.push(`Bill No : ${billNo}`);
@@ -178,15 +204,25 @@ async function sendBill({ phone, billNo, amount, party, date }) {
   pLines.push('');
   pLines.push('Dhonnobad! Aapnar kharid er jonno.');
 
-  let personalResult = 'skipped_no_phone';
   if (jid) {
-    try {
-      await sock.sendMessage(jid, { text: pLines.join('\n') });
-      personalResult = 'sent';
-      pushLog('bill', `Bill pathano hoyeche ${maskPhone(phone)} - Bill ${billNo || '-'} Rs. ${amount || '-'}`);
-    } catch (e) {
-      personalResult = 'send_failed: ' + (e.message || 'unknown');
-      pushLog('error', `Bill pathate fail ${maskPhone(phone)}: ` + (e.message || 'unknown'));
+    await sleep(600); // group add er por thik moto propagate hote choto wait
+    const text = pLines.join('\n');
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const sent = await sock.sendMessage(jid, { text });
+        personalResult = 'sent';
+        rememberBillMsg(sent, maskPhone(jid));
+        pushLog('bill', `Bill pathano holo ${maskPhone(jid)} - Bill ${billNo || '-'} Rs. ${amount || '-'} ("Bill DELIVERED" log ta asle customer paise)`);
+        break;
+      } catch (e) {
+        if (attempt === 1) {
+          pushLog('warn', `Bill pathate prothom bar fail holo ${maskPhone(jid)} - abar try korchi...`);
+          await sleep(2000);
+        } else {
+          personalResult = 'send_failed: ' + (e.message || 'unknown');
+          pushLog('error', `Bill pathate FAIL ${maskPhone(jid)}: ` + (e.message || 'unknown'));
+        }
+      }
     }
   }
 
@@ -267,6 +303,27 @@ async function startWhatsApp() {
           pushLog('warn', 'Connection chole geche - auto reconnect hocche...');
           // temporary drop (restart, timeout...) -> reconnect
           setTimeout(startWhatsApp, 5000);
+        }
+      }
+    });
+
+    // Outgoing bill er delivery status track kori - customer bill ASOLE paayechhe
+    // kina seta dashboard er Activity Log e dekha jabe
+    sock.ev.on('messages.update', (updates) => {
+      for (const u of updates || []) {
+        const id = u && u.key && u.key.id;
+        if (!id || !billMsgs[id]) continue;
+        const st = u.update && u.update.status;
+        const who = billMsgs[id];
+        // Baileys status: 0=ERROR, 2=SERVER_ACK, 3=DELIVERY_ACK, 4=READ, 5=PLAYED
+        if (st === 3) {
+          pushLog('bill', `Bill DELIVERED holo ${who} - customer er WhatsApp e paoa geche`);
+        } else if (st === 4 || st === 5) {
+          pushLog('bill', `Customer ${who} bill ta READ korlo`);
+          delete billMsgs[id];
+        } else if (st === 0) {
+          pushLog('error', `Bill deliver FAIL ${who} - number ta WhatsApp e nei othoba thik nei`);
+          delete billMsgs[id];
         }
       }
     });

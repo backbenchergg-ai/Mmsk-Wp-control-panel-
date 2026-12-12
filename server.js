@@ -115,7 +115,7 @@ app.get('/', (req, res) => {
  <input id="date" placeholder="${new Date().toISOString().slice(0, 10)}">
  <button id="go" onclick="addNow()">WhatsApp Group e Add + Bill Pathao</button>
  <div id="result"></div>
- <p class="note">Shudhu number dileo customer group e add hobe. Bill no / amount dile tar personal chat e bill message jabe. Group e kono bill message jay na.</p>
+ <p class="note">Shudhu number dileo customer group e add hobe + personal chat e bill jabe (bill no/amount dile bill e details dekhabe). Bill na gele niche Activity Log dekhun - "Bill DELIVERED" na asle number ta / COUNTRY_CODE (India 91, Bangladesh 880) thik ache kina check korun. Group e kono bill message jay na.</p>
 </div>
 
 <div class="card">
@@ -187,8 +187,8 @@ function friendlyResult(r) {
     already_in_group: 'Customer already group e ache. Personal bill message pathano hoyeche.',
     cannot_add: 'Group e add kora jay ni - bot account ke group ADMIN banate hobe (Group Info > Make Admin)',
     number_not_on_whatsapp: 'Ei number ta WhatsApp e nei',
-    bad_number: 'Number ta thik nei - 10 digit othoba 91 soho din',
-    sent: 'sent',
+    bad_number: 'Number ta thik nei - 10 digit local number (jemon 1712345678) othoba country code soho din (919876543210 / 8801712345678). Render e COUNTRY_CODE (India 91 / Bangladesh 880) thik ache kina o dekhun',
+    sent: 'personal chat e PATHANO HOYECHHE - Activity Log e "Bill DELIVERED" dekhle customer paise',
     skipped_no_phone: 'number deya hoy ni',
   };
   const add = map[r.added] || r.added;

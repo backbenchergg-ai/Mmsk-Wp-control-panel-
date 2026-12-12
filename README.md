@@ -173,6 +173,7 @@ https://your-app.onrender.com/send?key=YOUR_API_KEY&text=Hello%20customers!
 | `cannot_add (403)` | প্রথমে দেখুন **bot account টা group এর Admin কিনা** — admin না হলে add করতে পারবে না। Admin থাকলেও customer এর privacy setting এ group add block থাকতে পারে বা number টা WhatsApp এ নেই। তখনও personal bill যাবে |
 | Group join হচ্ছে না | Invite link এ “Approve new members” চালু থাকলে বট join করতে পারবে না — বন্ধ করুন, বা বট account কে হাতে ঢুকিয়ে দিন |
 | `number_not_on_whatsapp (404)` | Busy তে mobile number field ভুল/খালি আছে |
+| Panel এ "sent" দেখাচ্ছে কিন্তু customer bill পাচ্ছে না | Activity Log এ দেখুন — **"Bill DELIVERED"** na asle number টা ভুল যাচ্ছে: ১০ digit Bangladeshi number (যেমন 1712345678) হলে Render এ `COUNTRY_CODE=880` দিন (India হলে `91`)। Log এ যে number দেখাচ্ছে (`919****xxxx`) সেটা আসল number এর সাথে মিলিয়ে দেখুন |
 | বারবার disconnect / QR চাইছে | Render disk (`/data`) mount আছে কিনা দেখুন; free plan হলে disk নেই — paid plan নিন |
 | Server ঘুমিয়ে যাচ্ছে (free plan) | UptimeRobot দিয়ে ping setup করুন, বা paid plan নিন |
 | Phone number 10 digit হলে | নিজে থেকেই `COUNTRY_CODE` (91/880) যোগ হয়; `0` prefix থাকলেও ঠিক হয় |
@@ -187,7 +188,7 @@ https://your-app.onrender.com/send?key=YOUR_API_KEY&text=Hello%20customers!
 
 ---
 
-## ফাইল স্ট্রাকচর
+## ফাইল স্ট্রাকচার
 
 ```
 ├── server.js          # Express API + main dashboard (QR + logs + Busy URL copy box)
